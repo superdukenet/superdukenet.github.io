@@ -9,15 +9,10 @@ document.addEventListener('DOMContentLoaded', function () {
     panel.hidden = true;
   }
 
-  if (typeof instantsearch !== 'function' || typeof algoliasearch !== 'function') {
+  const algolia = window['algoliasearch/lite'];
+  if (typeof instantsearch !== 'function' || !algolia || typeof algolia.liteClient !== 'function') {
     unavailable();
     return;
-  }
-
-  function escapeHTML(value) {
-    return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
-    });
   }
 
   function archiveLink(value) {
@@ -35,15 +30,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
   try {
     let dismissed = false;
+    const client = algolia.liteClient('CHBWURH18T', '7ca41a7286d6a58a7d6cf0d29038cb73');
     const search = instantsearch({
       indexName: 'www_superdukenet_com_chbwurh18t_pages',
-      searchClient: algoliasearch('CHBWURH18T', '7ca41a7286d6a58a7d6cf0d29038cb73'),
-      searchFunction(helper) {
-        if (!helper.state.query.trim()) {
-          panel.hidden = true;
-          return;
-        }
-        helper.search();
+      insights: false,
+      searchClient: {
+        ...client,
+        search(requests) {
+          if (requests.every(request => !String(request.params?.query || '').trim())) {
+            panel.hidden = true;
+            return Promise.resolve({ results: requests.map(() => ({
+              hits: [], nbHits: 0, nbPages: 0, page: 0, hitsPerPage: 6,
+              processingTimeMS: 0, query: '', params: '',
+            })) });
+          }
+          return client.search(requests);
+        },
       },
     });
 
@@ -58,14 +60,13 @@ document.addEventListener('DOMContentLoaded', function () {
       instantsearch.widgets.hits({
         container: '#hits-list',
         templates: {
-          item: function (hit) {
+          item: function (hit, { html }) {
             const path = archiveLink(hit.url);
             const count = Array.isArray(hit.posts) ? hit.posts.length : null;
-            const body = '<strong>' + escapeHTML(hit.title || 'Untitled discussion') + '</strong>' +
-              (count === null ? '' : '<span>' + count.toLocaleString() + ' post' + (count === 1 ? '' : 's') + '</span>');
-            return path ? '<a class="search-hit" href="' + escapeHTML(path) + '">' + body + '</a>' : '<div class="search-hit">' + body + '</div>';
+            const body = html`<strong>${hit.title || 'Untitled discussion'}</strong>${count === null ? null : html`<span>${count.toLocaleString()} post${count === 1 ? '' : 's'}</span>`}`;
+            return path ? html`<a class="search-hit" href=${path}>${body}</a>` : html`<div class="search-hit">${body}</div>`;
           },
-          empty: '<p class="search-empty">No discussions found. Try a different word or browse the forums.</p>',
+          empty: (_results, { html }) => html`<p class="search-empty">No discussions found. Try a different word or browse the forums.</p>`,
         },
         transformItems: function (items, context) {
           return context.results.query ? items : [];
@@ -80,12 +81,16 @@ document.addEventListener('DOMContentLoaded', function () {
     ]);
 
     search.on('render', function () {
+      if (search.status === 'error') {
+        unavailable();
+        return;
+      }
       const input = container.querySelector('input');
       if (input) {
         input.setAttribute('aria-label', 'Search the forum archive');
         input.setAttribute('aria-controls', 'hits');
       }
-      const hasQuery = Boolean(search.helper && search.helper.state.query.trim());
+      const hasQuery = Boolean(String(input?.value || '').trim());
       panel.hidden = !hasQuery || dismissed;
       status.hidden = true;
     });
@@ -95,7 +100,7 @@ document.addEventListener('DOMContentLoaded', function () {
     container.addEventListener('input', function () { dismissed = false; });
     container.addEventListener('focusin', function () {
       dismissed = false;
-      if (search.helper && search.helper.state.query.trim() && status.hidden) panel.hidden = false;
+      if (String(container.querySelector('input')?.value || '').trim() && status.hidden) panel.hidden = false;
     });
     document.getElementById('close-search').addEventListener('click', function () {
       const input = container.querySelector('input');
