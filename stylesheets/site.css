@@ -218,6 +218,7 @@ h1 { font-size: 2.4rem; line-height: 1.2; letter-spacing: -.045em; font-weight: 
 .search-hit strong { display: block; font-weight: 550; }
 .search-hit span { display: block; font-size: .75rem; color: var(--muted); margin-top: 5px; }
 .search-empty { padding: 24px 18px; font-size: .875rem; color: var(--muted); }
+.search-results .search-status { margin: 0; padding: 24px 18px; font-size: .875rem; }
 .ais-Pagination-list { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 14px; list-style: none; margin: 0; border-top: 1px solid var(--line); }
 .ais-Pagination-link { display: block; min-width: 30px; text-align: center; padding: 4px 9px; border-radius: 5px; color: var(--muted); font-size: .875rem; }
 .ais-Pagination-item--selected a { color: var(--orange-dark); background: #fcece0; font-weight: 600; }

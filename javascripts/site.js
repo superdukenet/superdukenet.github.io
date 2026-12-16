@@ -3,11 +3,59 @@ document.addEventListener('DOMContentLoaded', function () {
   const panel = document.getElementById('hits');
   const status = document.getElementById('search-status');
   if (!container || !panel || !status) return;
+  const hits = document.getElementById('hits-list');
+  const pagination = document.getElementById('hits-pagination');
+  let dismissed = false;
+  let requestFailed = false;
+  let latestRequest = 0;
+
+  function updatePanel(force = false) {
+    const hasQuery = Boolean(String(container.querySelector('input')?.value || '').trim());
+    status.hidden = !requestFailed;
+    hits.hidden = requestFailed;
+    pagination.hidden = requestFailed;
+    panel.hidden = dismissed || (!force && !hasQuery);
+  }
 
   function unavailable() {
-    status.hidden = false;
-    panel.hidden = true;
+    requestFailed = true;
+    updatePanel(true);
   }
+
+  function reopenPanel() {
+    dismissed = false;
+    updatePanel();
+  }
+
+  container.addEventListener('input', function () { dismissed = false; });
+  container.addEventListener('focusin', reopenPanel);
+  container.addEventListener('click', reopenPanel);
+  document.getElementById('close-search').addEventListener('click', function () {
+    const input = container.querySelector('input');
+    if (input) input.focus();
+    dismissed = true;
+    panel.hidden = true;
+  });
+  document.addEventListener('click', function (event) {
+    if (!container.parentElement.contains(event.target)) {
+      dismissed = true;
+      panel.hidden = true;
+    }
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !panel.hidden) {
+      const input = container.querySelector('input');
+      if (input) input.focus();
+      dismissed = true;
+      panel.hidden = true;
+    }
+  });
+  container.parentElement.addEventListener('focusout', function (event) {
+    if (event.relatedTarget && !container.parentElement.contains(event.relatedTarget)) {
+      dismissed = true;
+      panel.hidden = true;
+    }
+  });
 
   const algolia = window['algoliasearch/lite'];
   if (typeof instantsearch !== 'function' || !algolia || typeof algolia.liteClient !== 'function') {
@@ -37,7 +85,6 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   try {
-    let dismissed = false;
     const client = algolia.liteClient('CHBWURH18T', '7ca41a7286d6a58a7d6cf0d29038cb73');
     const search = instantsearch({
       indexName: 'www_superdukenet_com_chbwurh18t_pages',
@@ -45,12 +92,19 @@ document.addEventListener('DOMContentLoaded', function () {
       searchClient: {
         ...client,
         search(requests) {
+          const requestNumber = ++latestRequest;
           if (requests.every(request => !String(request.params?.query || '').trim())) {
+            requestFailed = false;
             panel.hidden = true;
             return Promise.resolve(emptyResults(requests));
           }
-          // Preserve the archive's previous no-results display on request failure.
-          return client.search(requests).catch(() => emptyResults(requests));
+          return client.search(requests).then(results => {
+            if (requestNumber === latestRequest) requestFailed = false;
+            return results;
+          }).catch(() => {
+            if (requestNumber === latestRequest) requestFailed = true;
+            return emptyResults(requests);
+          });
         },
       },
     });
@@ -96,44 +150,10 @@ document.addEventListener('DOMContentLoaded', function () {
         input.setAttribute('aria-label', 'Search the forum archive');
         input.setAttribute('aria-controls', 'hits');
       }
-      const hasQuery = Boolean(String(input?.value || '').trim());
-      panel.hidden = !hasQuery || dismissed;
-      status.hidden = true;
+      updatePanel();
     });
     search.on('error', unavailable);
     search.start();
-
-    container.addEventListener('input', function () { dismissed = false; });
-    container.addEventListener('focusin', function () {
-      dismissed = false;
-      if (String(container.querySelector('input')?.value || '').trim() && status.hidden) panel.hidden = false;
-    });
-    document.getElementById('close-search').addEventListener('click', function () {
-      const input = container.querySelector('input');
-      if (input) input.focus();
-      dismissed = true;
-      panel.hidden = true;
-    });
-    document.addEventListener('click', function (event) {
-      if (!container.parentElement.contains(event.target)) {
-        dismissed = true;
-        panel.hidden = true;
-      }
-    });
-    document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && !panel.hidden) {
-        const input = container.querySelector('input');
-        if (input) input.focus();
-        dismissed = true;
-        panel.hidden = true;
-      }
-    });
-    container.parentElement.addEventListener('focusout', function (event) {
-      if (event.relatedTarget && !container.parentElement.contains(event.relatedTarget)) {
-        dismissed = true;
-        panel.hidden = true;
-      }
-    });
   } catch (_error) {
     unavailable();
   }
