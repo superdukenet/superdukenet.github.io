@@ -28,6 +28,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  function emptyResults(requests) {
+    return { results: requests.map(({ params = {} }) => ({
+      hits: [], nbHits: 0, nbPages: 0, page: 0,
+      hitsPerPage: params.hitsPerPage || 6,
+      processingTimeMS: 0, query: String(params.query || ''), params: '',
+    })) };
+  }
+
   try {
     let dismissed = false;
     const client = algolia.liteClient('CHBWURH18T', '7ca41a7286d6a58a7d6cf0d29038cb73');
@@ -39,12 +47,10 @@ document.addEventListener('DOMContentLoaded', function () {
         search(requests) {
           if (requests.every(request => !String(request.params?.query || '').trim())) {
             panel.hidden = true;
-            return Promise.resolve({ results: requests.map(() => ({
-              hits: [], nbHits: 0, nbPages: 0, page: 0, hitsPerPage: 6,
-              processingTimeMS: 0, query: '', params: '',
-            })) });
+            return Promise.resolve(emptyResults(requests));
           }
-          return client.search(requests);
+          // Preserve the archive's previous no-results display on request failure.
+          return client.search(requests).catch(() => emptyResults(requests));
         },
       },
     });
