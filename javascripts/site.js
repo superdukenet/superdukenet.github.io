@@ -38,6 +38,13 @@ document.addEventListener('DOMContentLoaded', function () {
     const search = instantsearch({
       indexName: 'www_superdukenet_com_chbwurh18t_pages',
       searchClient: algoliasearch('CHBWURH18T', '7ca41a7286d6a58a7d6cf0d29038cb73'),
+      searchFunction(helper) {
+        if (!helper.state.query.trim()) {
+          panel.hidden = true;
+          return;
+        }
+        helper.search();
+      },
     });
 
     search.addWidgets([
